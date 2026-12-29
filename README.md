@@ -66,9 +66,49 @@ ID is still readable: 12345678
 Empty record average: 0 (expected 0)
 Empty record count: 0
 ```
+## Q2 - Inheritance (Campus Shop Products)
+### Output
+```
+=== Q2: Inheritance — Campus Shop Products ===
 
-### In your README (Q1)
-** `private` vs `readonly` — they answer different questions
+-- Summaries --
+Jasmine Rice 5kg (FD-001) - GHS 120.00 | Expires: 2026-01-31
+Fresh Milk 1L (FD-002) - GHS 18.50 | Expires: 2025-06-01
+LED TV 43" (EL-010) - GHS 3500.00 | Warranty: 24 months
+Samsung Galaxy A15 (EL-011) - GHS 2200.00 | Warranty: 12 months | Storage: 128 GB
+
+-- isExpired('2025-06-15') --
+Rice (expires ...) -> not expired
+Milk (expires 2025-06-01) -> EXPIRED
+
+-- Discount on the phone --
+Before discount: Samsung Galaxy A15 (EL-011) - GHS 2200.00 | Warranty: 12 months | Storage: 128 GB
+Price before: 2200
+After 10% discount: Samsung Galaxy A15 (EL-011) - GHS 1980.00 | Warranty: 12 months | Storage: 128 GB
+Price after: 1980
+
+-- Inheritance chain checks --
+phone instanceof SmartPhone:      true
+phone instanceof ElectronicItem: true
+phone instanceof Product:        true
+get_parent_class(SmartPhone):    ElectronicItem
+get_parent_class(ElectronicItem):Product
+get_parent_class(Product):       false
+
+-- Failure cases --
+FAIL (bad expiry format): Expiry date must be in Y-m-d format.
+FAIL (impossible date): Expiry date is not a real date.
+FAIL (negative price): Price cannot be negative.
+FAIL (discount > 100): Discount percent must be between 0 and 100.
+
+-- final getSku() cannot be overridden --
+getSku() works on all: rice=FD-001, tv=EL-010, phone=EL-011
+See FoodItemWithBadOverride.php for the compile-time error.
+```
+
+
+### Question 1 - Encapsulation
+### `private` vs `readonly` — they answer different questions
 
 `private` controls **visibility**: *who* can reach the property.
 `readonly` controls **mutability**: *whether the property can be reassigned after
@@ -85,7 +125,7 @@ They are orthogonal: you can have `public readonly`, `private readonly`,
 `public` (mutable), or `private` (mutable). Each combination expresses a
 different intent.
 
-** Why `$studentId` is `public readonly`
+### Why `$studentId` is `public readonly`
 
 - **`public`** — the student ID is an identifier the faculty office and any
   caller legitimately needs to *read* (to print a record, look it up, reference
@@ -115,6 +155,36 @@ So `public readonly` = "everyone may read it, nobody may change it."
 
 The rule of thumb: **expose behaviour, not state.** `addScore()` is the public
 behaviour; `$scores` is the state that behaviour protects.
+
+### Question 2 — Inheritance
+
+#### Why `SmartPhone` can use `$this->name` but not `$this->sku`
+
+`$name` is declared `protected` in `Product`. `protected` means the property is
+visible to the class that declares it **and to every subclass**, no matter how
+deep the chain is. `SmartPhone` extends `ElectronicItem` extends `Product`, so
+`$this->name` is reachable inside `SmartPhone` (and inside `ElectronicItem` and
+`FoodItem`) and can be read or written by those classes.
+
+`$sku` is declared `private` in `Product`. `private` means the property is
+visible **only inside the class that declares it** — not to subclasses. So
+`SmartPhone` inherits the `getSku()` method (which is public), but the `$sku`
+property itself is invisible to `SmartPhone`: writing `$this->sku` inside
+`SmartPhone` produces a fatal error ("Cannot access private property
+Product::$sku"). The only sanctioned way to read it is through the inherited
+`getSku()` method. This is intentional encapsulation: the SKU is an internal
+detail of `Product`, and subclasses should not be able to poke at it directly —
+they must go through the accessor, which is `final` so its behaviour cannot be
+changed.
+
+#### Trying to override `getSku()` in `FoodItem`
+
+I created `FoodItemWithBadOverride.php`, a subclass of `FoodItem` that declares
+its own `getSku()`. Running it produces:
+PHP Fatal error: Cannot override final method Product::getSku()
+in C:\Users\MR Nii\Desktop\q2-inheritance\FoodItemWithBadOverride.php on line 19
+
+
 
 ## AI usage
 I used AI to explain the difference between `private` and
