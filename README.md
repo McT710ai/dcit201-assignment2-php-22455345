@@ -105,6 +105,33 @@ FAIL (discount > 100): Discount percent must be between 0 and 100.
 getSku() works on all: rice=FD-001, tv=EL-010, phone=EL-011
 See FoodItemWithBadOverride.php for the compile-time error.
 ```
+## Q3 - Polymorphism (Checkout Payment Methods)
+### Output
+```
+=== Q3: Polymorphism — Checkout Payment Methods ===
+
+-- checkout() for GHS 200 --
+Amount: GHS 200.00 | Method: Mobile Money (MTN ****3456) | Fee: GHS 2.00 | Total: GHS 202.00
+Amount: GHS 200.00 | Method: Card ****1234 | Fee: GHS 5.00 | Total: GHS 205.00
+Amount: GHS 200.00 | Method: Cash | Fee: GHS 0.00 | Total: GHS 200.00
+Amount: GHS 200.00 | Method: Bank Transfer (GCB Bank) | Fee: GHS 3.50 | Total: GHS 203.50
+
+Total of all fees: GHS 10.50
+
+-- Failure cases --
+FAIL (short phone): Phone number must be 10 digits starting with 0, got: '02441234'.
+FAIL (no leading 0): Phone number must be 10 digits starting with 0, got: '2441234567'.
+FAIL (letters in phone): Phone number must be 10 digits starting with 0, got: '0244ABC456'.
+FAIL (short card): Card number must be 13-19 digits.
+FAIL (empty bank): Bank name cannot be empty.
+
+-- Proof of polymorphism --
+The checkout() function body above contains no if, switch or instanceof.
+It calls $method->getName() and $method->getFee() on the interface only.
+Each object supplies its own implementation, so the same call gives a different result.
+```
+
+
 
 
 ### Question 1 - Encapsulation
@@ -184,9 +211,57 @@ its own `getSku()`. Running it produces:
 PHP Fatal error: Cannot override final method Product::getSku()
 in C:\Users\MR Nii\Desktop\q2-inheritance\FoodItemWithBadOverride.php on line 19
 
+### Question 3 — Polymorphism
+
+#### How `checkout()` gives a different result for each object although its code never changes
+
+`checkout(PaymentMethod $method, float $amount)` only knows the type
+`PaymentMethod`, which is an interface. An interface is a contract: it promises
+that whatever object is passed in has a `getName()` method and a `getFee()`
+method. The function calls `$method->getName()` and `$method->getFee($amount)`
+and never asks "which class is this?" — there is no `if`, no `switch`, and no
+`instanceof` anywhere in the function.
+
+The different result comes from **dynamic dispatch**. When PHP executes
+`$method->getFee($amount)`, it looks at the *actual object* behind the variable
+at run time and calls that object's own implementation of `getFee()`:
+
+- for a `MobileMoney` object it runs the 1% calculation;
+- for a `CardPayment` object it runs the 2.5% calculation;
+- for a `CashPayment` object it returns `0.0`;
+- for a `BankTransfer` object it returns the flat `3.50`.
+
+The `checkout()` code is identical in every case; the behaviour is chosen by the
+object, not by the caller. That is polymorphism: one call site, many behaviours.
+The same applies to `getName()` — each class builds its own display name
+(network + last 4 digits, card last 4 digits, "Cash", bank name) and
+`checkout()` just prints whatever it receives.
+
+#### What to add, and what not to change, to support a gift voucher
+
+To add a `GiftVoucher` payment type I would need to:
+
+- **Add** one new class, e.g. `GiftVoucher implements PaymentMethod`, with its
+  own `getName()` (for example `"Gift Voucher (GV-1234)"`) and its own
+  `getFee()` (for example a flat GHS 1.00, or 0%). Any validation the voucher
+  needs (code format, remaining balance) goes in that class's constructor.
+
+I would **not** need to change:
+
+- the `PaymentMethod` interface — it already has exactly the two methods the
+  new class must provide;
+- the `checkout()` function — it already accepts any `PaymentMethod`, so it
+  works with `GiftVoucher` without a single line being edited;
+- any of the existing classes (`MobileMoney`, `CardPayment`, `CashPayment`,
+  `BankTransfer`) — they are unaffected;
+- the loop in `index.php` that builds the array of methods — I only add
+  `new GiftVoucher(...)` to the array.
+
+That is the point of programming to an interface: **adding** a new type is a
+matter of writing one new class, and **nothing existing has to change**. This is
+the open/closed principle — open for extension, closed for modification.
+
 
 
 ## AI usage
-I used AI to explain the difference between `private` and
-`readonly`, and to understand the `Cannot access private property` /
-`Cannot modify readonly property` error messages. All code was written by me.
+I used AI to explain the README questions. All code was written by me.
