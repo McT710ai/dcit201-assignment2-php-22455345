@@ -130,6 +130,40 @@ The checkout() function body above contains no if, switch or instanceof.
 It calls $method->getName() and $method->getFee() on the interface only.
 Each object supplies its own implementation, so the same call gives a different result.
 ```
+## Q4 - Abstraction (Report Exporters)
+### Output
+```
+=== Q4: Abstraction — Report Exporters ===
+
+-- CSV export --
+StudentID,Name,Quiz,Lab,Exam
+22455345,Gustav Tetteh Mac-Tetteh,18,45,62
+22455346,Ama Mensah,20,48,70
+22455347,Kofi Boateng,15,40,55
+22455348,Efua Owusu,12,38,48
+Records: 4 | Generated on 2025-06-15
+
+-- Markdown export --
+# DCIT 201 Lab Scores
+
+| StudentID | Name | Quiz | Lab | Exam |
+| --- | --- | --- | --- | --- |
+| 22455345 | Gustav Tetteh Mac-Tetteh | 18 | 45 | 62 |
+| 22455346 | Ama Mensah | 20 | 48 | 70 |
+| 22455347 | Kofi Boateng | 15 | 40 | 55 |
+| 22455348 | Efua Owusu | 12 | 38 | 48 |
+Records: 4 | Generated on 2025-06-15
+
+-- Saved files --
+CSV:      .../q4-abstraction/output/lab-scores.csv
+Markdown: .../q4-abstraction/output/lab-scores.md
+
+-- Failure cases --
+FAIL (abstract class): Cannot instantiate abstract class ReportExporter
+FAIL (empty report): Cannot export an empty report.
+FAIL (empty title): Report title cannot be empty.
+FAIL (empty date): Report date cannot be empty.
+```
 
 
 
@@ -260,6 +294,67 @@ I would **not** need to change:
 That is the point of programming to an interface: **adding** a new type is a
 matter of writing one new class, and **nothing existing has to change**. This is
 the open/closed principle — open for extension, closed for modification.
+
+
+### Question 4 — Abstraction
+
+#### Why `export()` is `final` while `formatHeader()` and `formatRow()` are `abstract`
+
+`export()` implements the **fixed algorithm** every exporter must follow:
+take the first row's keys as the column header, format one line per row, then
+add a footer with the record count and timestamp. That sequence is the same for
+CSV, Markdown, and any future exporter, so it must not be rewritten. Making it
+`final` guarantees no subclass can change the order of the steps or skip the
+footer. If a subclass could override `export()`, one exporter could quietly
+produce a different structure and callers could no longer trust that
+"exporting a report" means the same thing everywhere.
+
+`formatHeader()` and `formatRow()` are `abstract` because the *formatting* is
+the one thing that genuinely differs between exporters: CSV joins values with
+commas, Markdown builds a table with pipes and a divider row. There is no
+sensible default that works for both, so the base class does not provide one.
+Declaring them `abstract` forces every concrete exporter to supply its own
+formatting — the compiler will refuse to create a `CsvExporter` or
+`MarkdownExporter` that forgets to implement them.
+
+This split is the Template Method pattern: the base class owns the invariant
+skeleton (`export()`), and the subclasses fill in the variable pieces
+(`formatHeader()`, `formatRow()`). `final` protects the skeleton; `abstract`
+demands the pieces.
+
+#### The roles of the interface, the abstract class and the trait
+
+- **Interface `Exportable`** — the *contract* between the caller and any
+  exporter. It says only "an exportable thing can `export(array $rows): string`
+  and can report `getFileExtension(): string`." `saveReport(Exportable $e, ...)`
+  depends on this contract alone, so it works with `CsvExporter`,
+  `MarkdownExporter`, or any future exporter without knowing their class. The
+  interface is what makes the function polymorphic.
+
+- **Abstract class `ReportExporter`** — the *shared skeleton*. It implements
+  `Exportable` once, stores the `title` and `date` that every report needs,
+  implements the fixed `export()` algorithm, and provides the concrete
+  `formatFooter()` that all exporters share. It also declares the two
+  `abstract` formatting methods that subclasses must fill in. An abstract class
+  is the right tool here because the exporters share both *state*
+  (`$title`, `$date`) and *behaviour* (`export()`, `formatFooter()`), which an
+  interface cannot carry.
+
+- **Trait `Timestampable`** — a *reusable behaviour fragment*. `stamp(string
+  $date): string` is a small, self-contained helper that has nothing to do with
+  the exporter hierarchy in particular. Putting it in a trait lets
+  `ReportExporter` (and any other class that wants it) use the method without
+  forcing an inheritance relationship. The trait is mixed into
+  `ReportExporter` with `use Timestampable;`, and `formatFooter()` calls
+  `$this->stamp($this->date)`. Traits give horizontal reuse (a method shared
+  across unrelated classes) whereas inheritance gives vertical reuse (a subclass
+  specialising a parent). `Timestampable` is a good fit for a trait because it
+  is a single method, carries no state, and could be needed by classes outside
+  the `ReportExporter` family.
+
+In short: the **interface** defines what a caller may rely on; the **abstract
+class** defines what every exporter has in common and what each must supply;
+the **trait** supplies a small helper that is orthogonal to both.
 
 
 
